@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Бот-Историк</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  body { font-family:-apple-system,'Segoe UI',Roboto,sans-serif; background:#0f1620; color:#e8edf2; height:100vh; display:flex; justify-content:center; }
+  .app { width:100%; max-width:480px; height:100vh; display:flex; flex-direction:column; background:#141d29; position:relative; }
+  header { background:#1b2637; padding:12px 16px; display:flex; align-items:center; gap:12px; border-bottom:1px solid #253349; }
+  .avatar { width:42px; height:42px; border-radius:50%; background:linear-gradient(135deg,#4a7dd4,#2b4a7a); display:flex; align-items:center; justify-content:center; font-size:22px; flex-shrink:0; }
+  .hinfo { flex:1; min-width:0; }
+  .hinfo b { display:block; font-size:15px; }
+  .hinfo span { font-size:12px; color:#7fa3d0; }
+  .score { background:#253349; padding:5px 12px; border-radius:14px; font-size:13px; font-weight:600; color:#ffd166; white-space:nowrap; }
+  #progress { height:3px; background:#253349; }
+  #progress-fill { height:100%; width:0%; background:linear-gradient(90deg,#4a7dd4,#6ec6ff); transition:width .4s; }
+  #chat { flex:1; overflow-y:auto; padding:16px 14px; display:flex; flex-direction:column; gap:10px; scroll-behavior:smooth; }
+  .msg { max-width:88%; padding:10px 14px; border-radius:16px; font-size:14.5px; line-height:1.45; animation:pop .25s ease; word-wrap:break-word; white-space:pre-line; }
+  .bot { align-self:flex-start; background:#1f2c40; border-bottom-left-radius:5px; }
+  .user { align-self:flex-end; background:#3a6ea8; border-bottom-right-radius:5px; }
+  .tag { display:inline-block; font-size:10.5px; font-weight:700; padding:2px 8px; border-radius:8px; margin-bottom:6px; letter-spacing:.4px; }
+  .tag-easy { background:#1e4d3a; color:#7fe3b0; }
+  .tag-mid { background:#5a4a1e; color:#ffd166; }
+  .tag-hard { background:#5a1e2a; color:#ff8fa3; }
+  @keyframes pop { from{opacity:0; transform:translateY(8px);} to{opacity:1; transform:none;} }
+  .typing { align-self:flex-start; background:#1f2c40; border-radius:16px; padding:12px 16px; display:flex; gap:5px; }
+  .typing i { width:7px; height:7px; border-radius:50%; background:#7fa3d0; animation:blink 1.2s infinite; }
+  .typing i:nth-child(2){animation-delay:.2s} .typing i:nth-child(3){animation-delay:.4s}
+  @keyframes blink { 0%,60%,100%{opacity:.3} 30%{opacity:1} }
+  #controls { padding:10px 14px 16px; background:#141d29; display:flex; flex-direction:column; gap:8px; border-top:1px solid #253349; }
+  .btn { padding:13px 16px; border:none; border-radius:14px; font-size:15px; font-weight:600; text-align:left; cursor:pointer; transition:transform .1s, opacity .3s; }
+  .btn:active { transform:scale(.98); }
+  .btn-menu { background:#1f2c40; color:#e8edf2; border:1px solid #2e3f5c; display:flex; align-items:center; gap:10px; }
+  .btn-menu span.ic { font-size:20px; }
+  .btn-start { background:linear-gradient(90deg,#3a6ea8,#4a7dd4); color:#fff; text-align:center; font-size:16px; }
+  .btn-opt { background:#1f2c40; color:#e8edf2; border:1px solid #2e3f5c; }
+  .btn-opt.correct { background:#1e5e40 !important; border-color:#2e8f63; color:#c8ffe0; }
+  .btn-opt.wrong { background:#5e1e30 !important; border-color:#8f2e4a; color:#ffc8d4; }
+  .btn-opt:disabled { opacity:.55; cursor:default; }
+  .btn-back { background:transparent; color:#7fa3d0; text-align:center; font-size:13.5px; }
+  ::-webkit-scrollbar { width:0; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="avatar">🏛️</div>
+    <div class="hinfo"><b>Бот-Историк</b><span id="status">онлайн</span></div>
+    <div class="score" id="score">🏆 0</div>
+  </header>
+  <div id="progress"><div id="progress-fill"></div></div>
+  <div id="chat"></div>
+  <div id="controls"></div>
+</div>
+<script>
+const INFO = {
+  rus: { icon:'🏹', title:'Древняя Русь', text:
+'ДРЕВНЯЯ РУСЬ (IX–XIII вв.)\n\n📜 862 г. — призвание Рюрика в Новгород, начало династии Рюриковичей.\n\n✝️ 988 г. — Крещение Руси при князе Владимире. Принятие христианства из Византии определило культуру, письменность и государственность на столетия вперёд.\n\n⚖️ XI в. — «Русская Правда» Ярослава Мудрого — первый письменный свод законов.\n\n📖 При Ярославе Мудром создан первый свод законов, открыты школы, построен Софийский собор в Киеве. Русь входила в число крупнейших государств Европы.\n\n⚔️ 1242 г. — Ледовое побоище: Александр Невский разбил ливонских рыцарей на Чудском озере.\n\n🏰 С XII в. начинается раздробленность: единое государство распадается на самостоятельные княжества.' },
+  moscow: { icon:'🏰', title:'Московская Русь', text:
+'МОСКОВСКАЯ РУСЬ (XIV–XVII вв.)\n\n🏙️ 1147 г. — первое упоминание Москвы, основатель — Юрий Долгорукий.\n\n⚔️ 1380 г. — Куликовская битва: Дмитрий Донской разбил орду Мамая. Первая крупная победа над Ордой.\n\n🕊️ 1480 г. — Стояние на Угре: Иван III окончательно освободил Русь от ордынской зависимости.\n\n👑 1547 г. — Иван IV Грозный первым принял титул царя.\n\n🔥 1565–1572 гг. — опричнина: политика Ивана Грозного, сопровождавшаяся террором и разорением страны.\n\n⏳ 1598–1613 гг. — Смутное время: династический кризис, самозванцы, интервенция. Завершилась избранием Михаила Романова.\n\n✝️ 1650-е гг. — реформы патриарха Никона привели к церковному расколу.' },
+  empire: { icon:'👑', title:'Российская империя', text:
+'РОССИЙСКАЯ ИМПЕРИЯ (1721–1917 гг.)\n\n⚓ 1703 г. — Пётр I основал Санкт-Петербург. 1721 г. — Россия стала империей.\n\n📋 Табель о рангах (1722) — позволяла продвигаться по службе благодаря заслугам, а не только знатности.\n\n📜 1785 г. — «Жалованная грамота дворянству» Екатерины II закрепила привилегии дворян.\n\n🌾 1803 г. — указ о «вольных хлебопашцах» Александра I: помещики получили право отпускать крестьян на волю с землёй за выкуп.\n\n💰 1839–1843 гг. — реформа Канкрина: введение серебряного рубля как основы денежной системы.\n\n🔓 1861 г. — отмена крепостного права Александром II. Крестьяне получили личную свободу, но за выкупные платежи — земли.\n\n🚂 Конец XIX в. — индустриализация, Транссибирская магистраль (инициатор — Сергей Витте).\n\n🌍 1914–1918 гг. — Первая мировая война.' },
+  xx: { icon:'🚀', title:'XX век', text:
+'РОССИЯ В XX ВЕКЕ\n\n💥 1914–1918 гг. — Первая мировая война. Повод — убийство эрцгерцога Франца Фердинанда в Сараево.\n\n☭ 1917 г. — две революции: Февральская (свержение монархии) и Октябрьская (приход большевиков). Началась Гражданская война.\n\n⚙️ Конец 1920-х — 1930-е гг. — индустриализация и коллективизация, первые пятилетки.\n\n🔥 1941–1945 гг. — Великая Отечественная война. Коренной перелом начался со Сталинградской битвы (1942–1943).\n\n🚀 12 апреля 1961 г. — Юрий Гагарин совершил первый полёт человека в космос.\n\n🕊️ 1970-е гг. — «разрядка»: снижение напряжённости между СССР и США, договоры ОСВ-1 (1972).\n\n📉 1991 г. — распад СССР, образование Российской Федерации.' },
+  facts: { icon:'💡', title:'Интересные факты', text:
+'ИСТОРИЧЕСКИЕ ФАКТЫ, КОТОРЫЕ МАЛО КТО ЗНАЕТ\n\n🥤 Ижевск в 1980-е называли «оружейной столицей» — там выпускали и знаменитый автомат Калашникова.\n\n🐇 Первым «предком» галстука были римские шарфы-фокалес — воины носили их не для красоты, а чтобы стирать пот.\n\n🕰️ Россия перешла на григорианский календарь в 1918 году: за 1 февраля сразу наступило 14 февраля.\n\n👑 «Третий элемент» в земствах конца XIX века — так называли наёмных служащих (врачей, учителей, агрономов), которых избираемые дворяне не принимали всерьёз.\n\n🐢 На «Русской Правде» существовал штраф за выдёргивание бороды — 12 гривен, это дороже было, чем за убийство холопа.\n\n🏗️ Эйфелеву башню в Париже собирали под Петербургом: конструкция павильона для всероссийской выставки 1896 года повторяла её принцип.' }
+};
+
+const QUESTIONS = [
+ // Лёгкие (1–7)
+ { q:'Кто считается основателем Москвы?', o:['Владимир Мономах','Юрий Долгорукий','Андрей Боголюбский','Иван Калита'], c:1 },
+ { q:'В каком году произошло Крещение Руси?', o:['862 г.','988 г.','1054 г.','1147 г.'], c:1 },
+ { q:'Как назывался первый свод законов Древней Руси?', o:['Судебник','Русская Правда','Стоглав','Соборное уложение'], c:1 },
+ { q:'Какое событие связано с именем Александра Невского?', o:['Куликовская битва','Ледовое побоище','Стояние на Угре','Взятие Казани'], c:1 },
+ { q:'Кто командовал русским войском в Куликовской битве?', o:['Иван Калита','Дмитрий Донской','Александр Невский','Иван III'], c:1 },
+ { q:'Кто стал первым русским царём?', o:['Иван III','Иван IV Грозный','Пётр I','Борис Годунов'], c:1 },
+ { q:'Кто основал Санкт-Петербург?', o:['Пётр I','Екатерина I','Александр I','Павел I'], c:0 },
+ // Средние (8–14)
+ { q:'Что стало итогом Стояния на Угре в 1480 году?', o:['Начало опричнины','Конец ордынской зависимости','Присоединение Новгорода','Принятие царского титула'], c:1 },
+ { q:'Какой документ Екатерины II закрепил привилегии дворянства?', o:['Табель о рангах','Жалованная грамота дворянству','Манифест о вольности дворянства','Указ о единонаследии'], c:1 },
+ { q:'Какое событие стало поводом к началу Первой мировой войны?', o:['Вступление России в Антанту','Убийство Франца Фердинанда в Сараево','Объявление Германией войны Франции','Подписание Брестского мира'], c:1 },
+ { q:'Какой документ подписал Николай II в октябре 1905 года?', o:['Манифест, даровавший гражданские свободы и Госдуму','Отречение от престола','Табель о рангах','Жалованную грамоту дворянству'], c:0 },
+ { q:'Какая битва ознаменовала начало коренного перелома в Великой Отечественной войне?', o:['Оборона Брестской крепости','Битва за Москву','Сталинградская битва','Освобождение Киева'], c:2 },
+ { q:'Кто первым из людей полетел в космос и в каком году?', o:['Герман Титов — 1960 г.','Юрий Гагарин — 1961 г.','Алексей Леонов — 1961 г.','Юрий Гагарин — 1962 г.'], c:1 },
+ { q:'Кто ввёл Табель о рангах?', o:['Иван Грозный','Пётр I','Екатерина II','Александр I'], c:1 },
+ // Сложные (15–20)
+ { q:'Какой пост занимал глава исполнительной власти в Новгородской республике?', o:['Воевода','Посадник','Наместник','Тысяцкий'], c:1 },
+ { q:'Какое явление в истории России называют «бироновщиной»?', o:['Правление Ивана IV и опричнина','Период Анны Иоанновны с засильем иностранцев и репрессиями','Реформы Петра I','Политику Екатерины II'], c:1 },
+ { q:'Что предусматривал указ о «вольных хлебопашцах» 1803 года?', o:['Полное освобождение крестьян без земли','Право помещиков отпускать крестьян на волю с землёй за выкуп','Введение временнообязанного состояния','Запрет продажи крестьян без земли'], c:1 },
+ { q:'Суть денежной реформы Канкрина 1839–1843 гг.?', o:['Введение бумажных ассигнаций','Введение серебряного рубля как основы денежной системы','Девальвация рубля в два раза','Переход на евро-стандарт'], c:1 },
+ { q:'Кого называли «третьим элементом» в земствах конца XIX века?', o:['Крестьян-депутатов','Наёмных служащих: врачей, учителей, агрономов','Губернаторов','Чиновников МВД'], c:1 },
+ { q:'Что предусматривал договор ОСВ-1, подписанный в 1972 году?', o:['Обмен территориями между СССР и США','Ограничение стратегических вооружений','Создание ООН','Запрет ядерных испытаний навсегда'], c:1 }
+];
+
+const chatEl = document.getElementById('chat');
+const controls = document.getElementById('controls');
+const scoreEl = document.getElementById('score');
+const fill = document.getElementById('progress-fill');
+let score = 0, qIndex = 0, inTest = false;
+
+function addMsg(text, from='bot', tag=null){
+  const d = document.createElement('div');
+  d.className = 'msg ' + from;
+  if(tag){
+    const t = document.createElement('div');
+    t.className = 'tag ' + (tag==='Лёгкий'?'tag-easy':tag==='Средний'?'tag-mid':'tag-hard');
+    t.textContent = 'УРОВЕНЬ: ' + tag.toUpperCase();
+    d.appendChild(t);
+  }
+  d.appendChild(document.createTextNode(text));
+  chatEl.appendChild(d);
+  chatEl.scrollTop = chatEl.scrollHeight;
+}
+function typing(done, delay=700){
+  const t = document.createElement('div'); t.className='typing';
+  t.innerHTML='<i></i><i></i><i></i>';
+  chatEl.appendChild(t); chatEl.scrollTop = chatEl.scrollHeight;
+  setTimeout(()=>{ t.remove(); done(); }, delay);
+}
+function clearControls(){ controls.innerHTML=''; }
+function addBtn(label, cls, fn, icon=''){
+  const b = document.createElement('button');
+  b.className = 'btn ' + cls;
+  if(icon) b.innerHTML = '<span class="ic">'+icon+'</span>';
+  b.appendChild(document.createTextNode(label));
+  b.onclick = ()=>{ if(!b.disabled) fn(b); };
+  controls.appendChild(b);
+  return b;
+}
+function updateScore(){ scoreEl.textContent = '🏆 ' + score; }
+function updateProgress(){
+  fill.style.width = inTest ? (qIndex / QUESTIONS.length * 100) + '%' : '0%';
+}
+
+function showMenu(first=false){
+  inTest = false; updateProgress(); document.getElementById('status').textContent='онлайн';
+  clearControls();
+  const menu = [
+    ['🎯','Пройти тест (20 вопросов)','test'],
+    ['🏹','Древняя Русь','rus'],
+    ['🏰','Московская Русь','moscow'],
+    ['👑','Российская империя','empire'],
+    ['🚀','Россия в XX веке','xx'],
+    ['💡','Интересные факты','facts']
+  ];
+  menu.forEach(([ic, label, act])=>{
+    if(act==='test') addBtn(' '+label, 'btn-start', startTest);
+    else addBtn(' '+label, 'btn-menu', ()=>showInfo(act), ic);
+  });
+  if(!first) addBtn('Вернуться к началу', 'btn-back', showMenu);
+}
+
+function startTest(){
+  score = 0; qIndex = 0; inTest = true; updateScore();
+  document.getElementById('status').textContent='идёт тест';
+  addMsg('Отлично! Начинаем тест из 20 вопросов — от лёгких к сложным. Удачи! 🎯');
+  updateProgress();
+  typing(askQuestion, 800);
+}
+function askQuestion(){
+  clearControls();
+  const q = QUESTIONS[qIndex];
+  const diff = qIndex < 7 ? 'Лёгкий' : qIndex < 14 ? 'Средний' : 'Сложный';
+  addMsg('Вопрос ' + (qIndex+1) + ' из ' + QUESTIONS.length + '. ' + q.q, 'bot', diff);
+  q.o.forEach((opt, i)=>{
+    addBtn(opt, 'btn-opt', (btn)=>answer(btn, i), (i+1)+') ');
+  });
+}
+function answer(btn, i){
+  const q = QUESTIONS[qIndex];
+  document.querySelectorAll('.btn-opt').forEach(b=>{ b.disabled=true; });
+  btn.classList.add(i===q.c ? 'correct' : 'wrong');
+  const user = document.createElement('div');
+  user.className='msg user'; user.textContent = q.o[i];
+  chatEl.appendChild(user); chatEl.scrollTop = chatEl.scrollHeight;
+  if(i===q.c){
+    score++; updateScore();
+    addMsg(['Верно! 🔥','Точно! 👍','Отличный ответ! ⭐'][qIndex%3]);
+  } else {
+    addMsg('Не совсем. Правильный ответ: «' + q.o[q.c] + '» 📚');
+  }
+  qIndex++;
+  updateProgress();
+  setTimeout(()=>{ qIndex < QUESTIONS.length ? typing(askQuestion, 600) : finish(); }, 900);
+}
+function finish(){
+  inTest = false; updateProgress();
+  const pct = score / QUESTIONS.length * 100;
+  let verdict;
+  if(pct === 100) verdict = 'Идеальный результат! Ты настоящий историк! 🏆';
+  else if(pct >= 75) verdict = 'Великолепно! Знания на высоте. 👑';
+  else if(pct >= 50) verdict = 'Хорошо! База крепкая, но есть куда расти. 📈';
+  else verdict = 'Это только начало — зато теперь знаешь, что подтянуть! 💪';
+  addMsg('Тест пройден! 🎉\n\nПравильных ответов: ' + score + ' из ' + QUESTIONS.length + '\n\n' + verdict);
+  document.getElementById('status').textContent='онлайн';
+  clearControls();
+  addBtn('Пройти заново', 'btn-start', startTest);
+  addBtn('Вернуться в меню', 'btn-menu', ()=>showMenu(), '🏛️');
+}
+function showInfo(key){
+  const info = INFO[key];
+  addMsg('Вы выбрали: «' + info.title + '»', 'user');
+  typing(()=>{ addMsg(info.text); }, 600);
+}
+
+// Старт
+addMsg('Привет! 👋 Я бот по истории. Помогу проверить знания и рассказать о разных эпохах.\n\nВыбери раздел в меню ниже — или сразу пройди тест из 20 вопросов: от лёгких к сложным. 🏛️');
+showMenu(true);
+</script>
+</body>
+</html>
